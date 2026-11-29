@@ -1,0 +1,9 @@
+RootVodka
+Copyright 2026 areyougarou
+
+Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+This product includes check logic and constant lists replicated from RootBeer
+(https://github.com/scottyab/rootbeer), Copyright (C) 2015 Scott Alexander-Bown,
+Mat Rollings, licensed under the Apache License, Version 2.0. They are used to
+measure RootBeer's checks exactly (probe/java/com/rootvodka/probe/RootBeerReplica.java).
