@@ -2,7 +2,7 @@
 
 The stronger, definitely alcoholic version of RootBeer.
 
-**RootBeer no longer detects root on modern Android.** We ran its exact checks on a rooted phone, and `isRooted()` returned `false`. If your app relies on it, rooted users walk straight past your check, and your logs say everything is fine.
+**RootBeer no longer detects root on modern Android.** We ran its exact checks on five rooted phones, and `isRooted()` returned `false` on every one. If your app relies on it, rooted users walk straight past your check, and your logs say everything is fine.
 
 RootVodka keeps what still works against today's root tools (Magisk, KernelSU, APatch), drops what doesn't, and publishes the test behind every decision.
 
@@ -20,7 +20,7 @@ Today this repo holds:
 Next:
 
 1. Check the hardware attestation certificate on the server: its signature chain up to Google's root, and Google's list of revoked keys. That is what catches TrickyStore, the tool that faked a clean answer on one of our rooted phones.
-2. Fix the mount check's false alarm on stock Nothing OS.
+2. Fix the mount check's false alarm on Nothing OS.
 3. Ship it as an Android library.
 
 ## RootVodka keeps none of RootBeer's checks as a root check
