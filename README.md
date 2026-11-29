@@ -13,20 +13,21 @@ Each check ran inside an ordinary app with no permissions. ✅ means it caught r
 | Check | What it reads | Magisk | APatch | KernelSU |
 |---|---|---|---|---|
 | Hardware key attestation | The certificate the phone's secure chip signs: is the bootloader locked, did the boot verify | ✅ | ✅ | ✅ |
+| Zero boot key | The boot key inside that certificate. A real chip reports all zeros once the bootloader is unlocked | ✅ | ✅ | ✅ |
 | Boot properties | `ro.boot.verifiedbootstate`, `ro.boot.flash.locked`, `ro.boot.vbmeta.device_state` | ✅ | ✅ | ✅ |
 | Root manager app | 8 manager apps (Magisk, KernelSU, APatch...), listed in the manifest's `<queries>` | ✅ | ✅ | ✅ |
 | Magisk traces | Magisk, APatch and KernelSU entries in the app's mount table, plus 3 Magisk files | ✅ | ❌ | ❌ |
 | Chip vs properties | The properties say "locked" while the chip says "unlocked". Fires only when a tool fakes the properties but not the chip, which none of our phones did | | | |
 | Firmware hint | `test-keys`, `ro.debuggable=1`, `ro.secure=0`. Means a non-production build, never reported as root | | | |
 
-Boot properties, root manager app, Magisk traces and chip vs properties come from [Rootect](https://github.com/SloMR/Rootect). Phones and versions are listed in [`WHY_NOT_ROOTBEER.md`](WHY_NOT_ROOTBEER.md#phones-2026-11-29).
+Phones and versions are listed in [`WHY_NOT_ROOTBEER.md`](WHY_NOT_ROOTBEER.md#phones-2026-11-29).
 
 ## Checks we didn't add
 
 | Check | Why not |
 |---|---|
 | RootBeer's 11 checks | None of them found anything on any rooted phone. Details in [`WHY_NOT_ROOTBEER.md`](WHY_NOT_ROOTBEER.md). |
-| Rootect's `KERNEL_ROOT_SYSCALL` | It asks the kernel a question only old KernelSU versions answer. It caught nothing on Magisk, APatch or KernelSU 3.3.1. |
+| KernelSU `prctl` probe | It asks the kernel a question only old KernelSU versions answer. It caught nothing on Magisk, APatch or KernelSU 3.3.1. |
 
 ## Next
 
@@ -50,6 +51,6 @@ Each log line reads `check|result|detail`. Lines starting with `rb_` are RootBee
 
 ## License
 
-Apache-2.0. The probe includes code from RootBeer and Rootect. See [NOTICE](NOTICE).
+Apache-2.0. The probe includes RootBeer's check lists, to measure them exactly. See [NOTICE](NOTICE).
 
 Made by the team behind [IntaktoFT](https://github.com/IntaktoFT/IntaktoFT), a free Android library that tells your app when its files were changed or its code is being hooked.

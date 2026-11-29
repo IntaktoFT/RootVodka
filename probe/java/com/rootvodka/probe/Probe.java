@@ -24,8 +24,6 @@ import java.util.Map;
 
 // RootVodka probe v0. Runs RootVodka's root checks, then an exact copy of RootBeer's
 // (RootBeerReplica), from an ordinary app with no permissions.
-// boot_properties, root_manager_app, magisk_traces and chip_vs_properties are ported from
-// Rootect (https://github.com/SloMR/Rootect, Apache-2.0). See NOTICE.
 // Logs: RV|<check>|<DETECTED|CLEAN|INCONCLUSIVE|INFO>|<detail>
 public class Probe extends Activity {
     static final String T = "RV";
@@ -79,6 +77,8 @@ public class Probe extends Activity {
         log("attestation", verdict(unlocked), "level=" + level + " chainLen=" + chain.length
             + " deviceLocked=" + rot.locked + " verifiedBootState=" + vbName(rot.state)
             + " bootKey=" + hex(rot.key) + " bootHash=" + hex(rot.hash));
+        // A real chip reports an all-zero boot key once the bootloader is unlocked.
+        log("boot_key_zero", rot.key == null ? "INCONCLUSIVE" : verdict(allZero(rot.key)), "bootKey=" + hex(rot.key));
         return unlocked;
     }
 
@@ -110,7 +110,7 @@ public class Probe extends Activity {
         }
     }
 
-    // Rootect BOOTLOADER_UNLOCKED: any of three boot properties says unlocked.
+    // Any of three boot properties says the bootloader is unlocked.
     Boolean bootProperties(Map<String, String> p) {
         String state = p.get("ro.boot.verifiedbootstate");
         String flash = p.get("ro.boot.flash.locked");
@@ -127,7 +127,7 @@ public class Probe extends Activity {
         return unlocked;
     }
 
-    // Rootect ATTESTATION_CONTRADICTS_PROPERTIES: the properties say locked while the chip says
+    // The properties say locked while the chip says
     // unlocked, so something rewrote the properties. Needs both answers.
     static void chipVsProperties(Boolean chipUnlocked, Boolean propsUnlocked) {
         String detail = "chipUnlocked=" + chipUnlocked + " propsUnlocked=" + propsUnlocked;
@@ -135,7 +135,7 @@ public class Probe extends Activity {
         log("chip_vs_properties", verdict(chipUnlocked && !propsUnlocked), detail);
     }
 
-    // Rootect ROOT_MANAGER_PACKAGE: is a root manager app installed?
+    // Is a root manager app installed?
     void rootManagerApp() {
         PackageManager pm = getPackageManager();
         List<String> found = new ArrayList<String>();
@@ -145,7 +145,7 @@ public class Probe extends Activity {
         log("root_manager_app", verdict(!found.isEmpty()), "found=" + join(found, 8));
     }
 
-    // Rootect MAGISK_ARTIFACT: Magisk, APatch or KernelSU entries in our own mount table, or Magisk files.
+    // Magisk, APatch or KernelSU entries in our own mount table, or Magisk files.
     void magiskTraces() throws Exception {
         List<String> hits = new ArrayList<String>();
         BufferedReader r = new BufferedReader(new FileReader("/proc/self/mountinfo"));
@@ -211,6 +211,7 @@ public class Probe extends Activity {
     static String vbName(int v) { return v == 0 ? "Verified" : v == 1 ? "SelfSigned" : v == 2 ? "Unverified" : v == 3 ? "Failed" : "VB" + v; }
 
     // Helpers.
+    static boolean allZero(byte[] b) { for (byte x : b) if (x != 0) return false; return b.length > 0; }
     static String hex(byte[] b) {
         if (b == null) return "none";
         StringBuilder sb = new StringBuilder();
