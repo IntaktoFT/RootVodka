@@ -4,37 +4,34 @@ The stronger, definitely alcoholic version of RootBeer.
 
 **RootBeer no longer detects root on modern Android.** We ran its exact checks on five rooted phones, and `isRooted()` returned `false` on every one. If your app relies on it, rooted users walk straight past your check, and your logs say everything is fine.
 
-RootVodka keeps what still works against today's root tools (Magisk, KernelSU, APatch), drops what doesn't, and publishes the test behind every decision.
+RootVodka keeps what still works against today's root tools (Magisk, KernelSU, APatch), drops what doesn't, and publishes the test behind every decision. It is not a library yet: this repo holds the checks, the test app that measured them ([`probe/`](probe/)), and the record of what we dropped from RootBeer ([`WHY_NOT_ROOTBEER.md`](WHY_NOT_ROOTBEER.md)).
 
-## Root checks that run only on the phone can be faked
+## What RootVodka checks
 
-RootBeer looks for files, apps and settings. In our tests, today's root tools left none of the three where an ordinary app can see them. The answer you can trust is one that the phone's secure hardware signs and your server checks. RootVodka is built around that answer.
+Each check ran inside an ordinary app with no permissions. ✅ means it caught root. None of them fired on a stock phone.
 
-## RootVodka is not a library yet
+| Check | What it reads | Magisk | APatch | KernelSU |
+|---|---|---|---|---|
+| Hardware key attestation | The certificate the phone's secure chip signs: is the bootloader locked, did the boot verify | ✅ | ✅ | ✅ |
+| Boot properties | `ro.boot.verifiedbootstate`, `ro.boot.flash.locked`, `ro.boot.vbmeta.device_state` | ✅ | ✅ | ✅ |
+| Root manager app | 8 manager apps (Magisk, KernelSU, APatch...), listed in the manifest's `<queries>` | ✅ | ✅ | ✅ |
+| Magisk traces | Magisk, APatch and KernelSU entries in the app's mount table, plus 3 Magisk files | ✅ | ❌ | ❌ |
+| Chip vs properties | The properties say "locked" while the chip says "unlocked". Fires only when a tool fakes the properties but not the chip, which none of our phones did | | | |
+| Firmware hint | `test-keys`, `ro.debuggable=1`, `ro.secure=0`. Means a non-production build, never reported as root | | | |
 
-Today this repo holds:
+Boot properties, root manager app, Magisk traces and chip vs properties come from [Rootect](https://github.com/SloMR/Rootect). Phones and versions are listed in [`WHY_NOT_ROOTBEER.md`](WHY_NOT_ROOTBEER.md#phones-2026-11-29).
 
-- [`WHY_NOT_ROOTBEER.md`](WHY_NOT_ROOTBEER.md): every RootBeer check, what it found on 7 phones, and why RootVodka keeps or drops it.
-- [`probe/`](probe/): the test app that produced those results. It runs RootBeer's exact checks next to RootVodka's candidates and logs what each one saw.
+## Checks we didn't add
 
-Next:
-
-1. Check the hardware attestation certificate on the server: its signature chain up to Google's root, and Google's list of revoked keys. That is what catches TrickyStore, the tool that faked a clean answer on one of our rooted phones.
-2. Fix the mount check's false alarm on Nothing OS.
-3. Ship it as an Android library.
-
-## RootVodka keeps none of RootBeer's checks as a root check
-
-| Check | RootVodka |
+| Check | Why not |
 |---|---|
-| Lists of root apps, "dangerous" apps and cloaking apps | Drop |
-| `su`, `magisk` and `busybox` files (Java and C), `which su` | Drop |
-| `/system` mounted read-write | Drop |
-| `test-keys`, `ro.debuggable`, `ro.secure` | Keep as a "non-production firmware" hint, never as root |
-| *New:* hardware key attestation, checked on your server | The main root verdict |
-| *New:* Magisk traces in the app's mount table | Ships after the false-alarm fix |
+| RootBeer's 11 checks | None of them found anything on any rooted phone. Details in [`WHY_NOT_ROOTBEER.md`](WHY_NOT_ROOTBEER.md). |
+| Rootect's `KERNEL_ROOT_SYSCALL` | It asks the kernel a question only old KernelSU versions answer. It caught nothing on Magisk, APatch or KernelSU 3.3.1. |
 
-The evidence for each line is in [`WHY_NOT_ROOTBEER.md`](WHY_NOT_ROOTBEER.md).
+## Next
+
+1. **Attestation checked on your own server**, as an extra method next to Play Integrity. Play Integrity's strong verdict checks the same certificate at Google. Checking it yourself works without Google Play services on the phone, has no Google quota, and sends no data to Google. It will build on Google's [android/keyattestation](https://github.com/android/keyattestation).
+2. Ship RootVodka as an Android library.
 
 ## Run the probe
 
@@ -49,12 +46,10 @@ adb logcat -d -s RV:I
 adb uninstall com.rootvodka.probe
 ```
 
-Each log line reads `check|result|detail`. Lines starting with `rb_` are RootBeer's checks.
-
-The probe asks for no permissions and declares no `<queries>`, so it sees exactly what an ordinary app sees.
+Each log line reads `check|result|detail`. Lines starting with `rb_` are RootBeer's checks. To measure RootBeer as it ships, without `<queries>`, build with `QUERIES=0`.
 
 ## License
 
-Apache-2.0. The probe copies RootBeer's check lists to measure them exactly. See [NOTICE](NOTICE).
+Apache-2.0. The probe includes code from RootBeer and Rootect. See [NOTICE](NOTICE).
 
 Made by the team behind [IntaktoFT](https://github.com/IntaktoFT/IntaktoFT), a free Android library that tells your app when its files were changed or its code is being hooked.

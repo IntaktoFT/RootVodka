@@ -7,3 +7,8 @@ This product includes check logic and constant lists replicated from RootBeer
 (https://github.com/scottyab/rootbeer), Copyright (C) 2015 Scott Alexander-Bown,
 Mat Rollings, licensed under the Apache License, Version 2.0. They are used to
 measure RootBeer's checks exactly (probe/java/com/rootvodka/probe/RootBeerReplica.java).
+
+This product includes check logic ported from Rootect (https://github.com/SloMR/Rootect),
+Copyright 2026 Sulaiman AlRomaih, licensed under the Apache License, Version 2.0:
+boot_properties, root_manager_app, magisk_traces and chip_vs_properties in
+probe/java/com/rootvodka/probe/Probe.java.
