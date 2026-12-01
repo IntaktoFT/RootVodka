@@ -1,5 +1,6 @@
-package com.rootvodka.probe;
+package com.rootvodka;
 
+import android.annotation.TargetApi;
 import android.app.Service;
 import android.app.ZygotePreload;
 import android.content.Intent;
@@ -15,26 +16,29 @@ import java.io.FileDescriptor;
 import java.util.ArrayList;
 import java.util.List;
 
-// SELinux checks, run in the app's own app zygote (Android 10+). An app gets one by naming this
-// class in android:zygotePreloadName and binding a service with useAppZygote="true"; no permission.
-// The app zygote may ask the kernel about the loaded SELinux policy. The app's normal process and
-// isolated processes may not (EACCES). Magisk, APatch and KernelSU must add their own types and
-// rules to that policy to work, and hiding files, mounts or properties does not remove them.
+/**
+ * The SELinux checks. They run in the app's own app zygote (Android 10+), which the manifest
+ * declares with android:zygotePreloadName plus an isolated service with useAppZygote="true".
+ * No permission is needed. The app zygote may ask the kernel about the loaded SELinux policy;
+ * the app's normal process and its isolated processes may not (EACCES). Magisk, APatch and
+ * KernelSU must add their own types and rules to that policy to work, and hiding files, mounts
+ * or properties does not remove them.
+ */
+@TargetApi(29)
 public class ZygoteChecks implements ZygotePreload {
     static final String FS = "/sys/fs/selinux/";
-    static final String UNKNOWN = "u:r:rootvodka_no_such_type:s0";
+    static final String UNKNOWN_TYPE = "u:r:rootvodka_no_such_type:s0";
     static final String APP = "u:r:untrusted_app:s0";
-    // Types only root tools (or root-only modules such as LSPosed) add.
-    // u:r:su:s0 is left out: stock user builds define it too.
+    // Types only root tools add (LSPosed's too: it needs root). u:r:su:s0 is left out:
+    // stock user builds define it.
     static final String[] ROOT_TYPES = {"u:r:magisk:s0", "u:r:magisk_client:s0", "u:r:ksu:s0", "u:r:apatch:s0",
         "u:r:zygisk:s0", "u:object_r:magisk_file:s0", "u:object_r:magisk_log_file:s0", "u:object_r:ksu_file:s0",
         "u:object_r:apatch_file:s0", "u:object_r:lsposed_file:s0", "u:object_r:xposed_data:s0"};
-    // Rules stock Android denies and root tools add: {source, target, class, permission}.
+    // Rules stock Android never grants, which root tools add: {source, target, class, permission}.
     static final String[][] ROOT_RULES = {
         {APP, "u:r:magisk:s0", "binder", "call"},
         {APP, "u:r:ksu:s0", "binder", "call"},
         {APP, "u:r:su:s0", "binder", "call"},
-        {"u:r:system_server:s0", "u:r:system_server:s0", "process", "execmem"},
         {"u:r:magisk:s0", "u:object_r:system_file:s0", "file", "write"},
         {"u:r:ksu:s0", "u:object_r:system_file:s0", "file", "write"},
         {"u:r:su:s0", "u:object_r:system_file:s0", "file", "write"},
@@ -43,46 +47,35 @@ public class ZygoteChecks implements ZygotePreload {
     };
     static final String[] ROOT_DOMAINS = {"magisk", "ksu", "apatch", "su"};
 
-    @Override public void doPreload(ApplicationInfo ai) {
+    @Override public void doPreload(ApplicationInfo appInfo) {
         StringBuilder out = new StringBuilder();
-        line(out, "app_zygote", "INFO", "context=" + text(read("/proc/self/attr/current")));
-        try { policyReloaded(out); } catch (Throwable t) { line(out, "selinux_policy_reloaded", "INCONCLUSIVE", t.toString()); }
-        try { rootTypes(out); } catch (Throwable t) { line(out, "selinux_root_types", "INCONCLUSIVE", t.toString()); }
-        try { rootRules(out); } catch (Throwable t) { line(out, "selinux_root_rules", "INCONCLUSIVE", t.toString()); }
-        // Last: a label write the kernel accepted would change this process's label.
-        try { labelWrite(out); } catch (Throwable t) { line(out, "selinux_label_write", "INCONCLUSIVE", t.toString()); }
+        try { rootTypes(out); } catch (Throwable t) { line(out, "selinux_root_types", "UNKNOWN", t.toString()); }
+        try { rootRules(out); } catch (Throwable t) { line(out, "selinux_root_rules", "UNKNOWN", t.toString()); }
+        try { labelWrite(out); } catch (Throwable t) { line(out, "selinux_label_write", "UNKNOWN", t.toString()); }
         Host.results = out.toString();
     }
 
-    // Stock Android loads its policy once at boot. KernelSU and APatch load a patched one later.
-    // Magisk patches the policy before the first load, so this misses Magisk.
-    static void policyReloaded(StringBuilder out) {
-        byte[] s = read(FS + "status");          // u32 LE: version, sequence, enforcing, policyload, deny_unknown
-        if (s == null || s.length < 20) { line(out, "selinux_policy_reloaded", "INCONCLUSIVE", "status unreadable"); return; }
-        long loads = u32(s, 12);
-        line(out, "selinux_policy_reloaded", verdict(loads > 0), "policyload=" + loads + " sequence=" + u32(s, 4));
-    }
-
     // Does the loaded policy know a type only root tools add? /sys/fs/selinux/context answers
-    // EINVAL for an unknown context.
+    // EINVAL for an unknown context. Controls: an unknown type must fail, a stock type must pass.
     static void rootTypes(StringBuilder out) {
-        String unknown = transact("context", UNKNOWN), known = transact("context", APP);
-        String controls = "controls unknown=" + unknown + " known=" + known;
-        if (!unknown.equals("EINVAL") || !known.startsWith("OK")) { line(out, "selinux_root_types", "INCONCLUSIVE", controls); return; }
+        String unknown = transact("context", UNKNOWN_TYPE), known = transact("context", APP);
+        String controls = "controls unknown=" + unknown + " known=" + known.split(" ")[0];
+        if (!unknown.equals("EINVAL") || !known.startsWith("OK")) { line(out, "selinux_root_types", "UNKNOWN", controls); return; }
         List<String> found = new ArrayList<String>();
         for (String t : ROOT_TYPES) if (transact("context", t).startsWith("OK")) found.add(type(t));
         line(out, "selinux_root_types", verdict(!found.isEmpty()), "found=" + found + " " + controls);
     }
 
-    // Asks the policy (/sys/fs/selinux/access) about rules stock Android denies, and whether a
-    // root process type is permissive (SELinux logs its actions but never blocks them).
+    // Asks the policy (/sys/fs/selinux/access) about rules stock Android never grants, and whether
+    // a root process type is permissive (SELinux logs its actions but never blocks them).
+    // Controls: one rule stock allows, one it denies.
     static void rootRules(StringBuilder out) {
         String yes = access(APP, "u:r:system_server:s0", "binder", "call");
         String no = access(APP, "u:r:kernel:s0", "binder", "call");
         String controls = "controls allowed=" + yes + " denied=" + no;
         if (!yes.startsWith("allowed") || !no.startsWith("denied")) {
-            line(out, "selinux_root_rules", "INCONCLUSIVE", controls);
-            line(out, "selinux_permissive_root", "INCONCLUSIVE", controls);
+            line(out, "selinux_root_rules", "UNKNOWN", controls);
+            line(out, "selinux_permissive_root", "UNKNOWN", controls);
             return;
         }
         List<String> allowed = new ArrayList<String>();
@@ -97,20 +90,32 @@ public class ZygoteChecks implements ZygotePreload {
         line(out, "selinux_permissive_root", verdict(!permissive.isEmpty()), "permissive=" + permissive);
     }
 
-    // Writes each root type to this process's own label file. The kernel answers EINVAL for a
-    // type the policy doesn't know, and EPERM for one it knows (a multi-threaded process may not
-    // change label). Same question as rootTypes, through a different kernel path.
-    static void labelWrite(StringBuilder out) {
-        String node = "/proc/self/attr/current";
-        String unknown = write(node, UNKNOWN), known = write(node, APP);
-        String controls = "controls unknown=" + unknown + " known=" + known;
-        if (!unknown.equals("EINVAL") || known.equals("EINVAL") || known.equals("OK")) {
-            line(out, "selinux_label_write", "INCONCLUSIVE", controls);
-            return;
+    // Writes each root type to a thread's own label file. The kernel answers EINVAL for a type
+    // the policy doesn't know, and another error for one it knows. Same question as rootTypes,
+    // through a different kernel path. It runs on a throwaway thread: even a write the kernel
+    // accepted would relabel only that thread, never the app zygote.
+    static void labelWrite(StringBuilder out) throws InterruptedException {
+        final StringBuilder sub = new StringBuilder();
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() {
+                String node = "/proc/thread-self/attr/current";
+                String unknown = write(node, UNKNOWN_TYPE), known = write(node, APP);
+                String controls = "controls unknown=" + unknown + " known=" + known;
+                if (!unknown.equals("EINVAL") || known.equals("EINVAL") || known.equals("OK")) {
+                    line(sub, "selinux_label_write", "UNKNOWN", controls);
+                    return;
+                }
+                List<String> found = new ArrayList<String>();
+                for (String type : ROOT_TYPES) if (!write(node, type).equals("EINVAL")) found.add(type(type));
+                line(sub, "selinux_label_write", verdict(!found.isEmpty()), "found=" + found + " " + controls);
+            }
+        }, "rootvodka-label");
+        t.start();
+        t.join(5000);
+        synchronized (sub) {
+            if (sub.length() == 0) line(out, "selinux_label_write", "UNKNOWN", "no answer");
+            else out.append(sub);
         }
-        List<String> found = new ArrayList<String>();
-        for (String t : ROOT_TYPES) if (!write(node, t).equals("EINVAL")) found.add(type(t));
-        line(out, "selinux_label_write", verdict(!found.isEmpty()), "found=" + found + " " + controls);
     }
 
     // Returns "allowed" or "denied" (plus " permissive"), or the error name.
@@ -158,7 +163,7 @@ public class ZygoteChecks implements ZygotePreload {
         FileDescriptor fd = null;
         try {
             fd = Os.open(path, OsConstants.O_RDONLY, 0);
-            byte[] b = new byte[256];
+            byte[] b = new byte[64];
             int n = Os.read(fd, b, 0, b.length);
             byte[] r = new byte[Math.max(n, 0)];
             System.arraycopy(b, 0, r, 0, r.length);
@@ -169,15 +174,18 @@ public class ZygoteChecks implements ZygotePreload {
 
     static void close(FileDescriptor fd) { try { if (fd != null) Os.close(fd); } catch (Throwable ignored) { } }
     static String text(byte[] b) { return b == null ? "?" : new String(b).replace("\u0000", "").trim(); }
-    static long u32(byte[] b, int o) { return (b[o] & 0xffL) | (b[o + 1] & 0xffL) << 8 | (b[o + 2] & 0xffL) << 16 | (b[o + 3] & 0xffL) << 24; }
-    static String verdict(boolean hit) { return hit ? "DETECTED" : "CLEAN"; }
     static String type(String context) { return context.split(":")[2]; }
-    static void line(StringBuilder out, String check, String res, String detail) {
-        out.append(check).append('|').append(res).append('|').append(detail).append('\n');
+    static String verdict(boolean hit) { return hit ? "ROOTED" : "CLEAN"; }
+    static void line(StringBuilder out, String check, String verdict, String detail) {
+        synchronized (out) {
+            out.append(check).append('|').append(verdict).append('|').append(detail.replace('\n', ' ')).append('\n');
+        }
     }
 
-    // The service the app binds to start the app zygote. It runs in a process forked from the app
-    // zygote, so it still holds the results doPreload stored, and hands them to the app.
+    /**
+     * The service RootVodka binds to start the app zygote. It runs in a process forked from the
+     * app zygote, so it still holds what doPreload stored, and hands it to the app.
+     */
     public static class Host extends Service {
         static String results;
 

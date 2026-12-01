@@ -2,7 +2,7 @@
 
 We tested 88 root checks on 7 phones, 2 stock and 5 rooted, from an ordinary app with no permissions. This file lists each one with its result on each phone. [`README.md`](README.md) says which ones RootVodka keeps and why.
 
-- **RootVodka's and RootBeer's checks** ran in the probe in this repo ([`probe/`](probe/)), on 2026-12-01 and 2026-11-29.
+- **RootVodka's and RootBeer's checks** ran in the probe in this repo ([`probe/`](probe/)), on 2026-12-01.
 - **The other candidates** came from public research on root detection: forums, blogs, open-source detector apps. They ran in a separate lab build on 2026-11-29. The lab build is not in this repo.
 
 ## Phones
@@ -28,39 +28,39 @@ We tested 88 root checks on 7 phones, 2 stock and 5 rooted, from an ordinary app
   - *app zygote*: the app's own pre-loader (Android 10+), declared with `android:zygotePreloadName` plus a service with `android:useAppZygote="true"`. It is the only one of the four the kernel lets ask questions about its security policy (SELinux).
   - *zygote child*: an isolated service started from the app zygote.
 
-## RootVodka's checks (probe, 2026-12-01)
+## RootVodka's checks (library, through the probe, 2026-12-01)
 
 | Check (log name) | Reads | Process | P6 | 7a-S | 6Pro | 3a | 6a | 7a-R | NP2a |
 |---|---|---|---|---|---|---|---|---|---|
 | Root types in SELinux (`selinux_root_types`) | Whether the policy knows 11 types only root tools add | app zygote | · | · | Y magisk, magisk_file, magisk_log_file | Y magisk, magisk_file | Y ksu, ksu_file, xposed_data | Y ksu_file | Y ksu_file |
-| Rules stock Android forbids (`selinux_root_rules`) | 9 rules, such as `system_server` running memory it wrote (`execmem`) | app zygote | · | · | Y 3 rules | Y 3 rules | Y 3 rules | Y 5 rules | Y 5 rules |
+| Label write test (`selinux_label_write`) | The same types, written to a thread's own label file | app zygote | · | · | Y | Y | Y | Y | Y |
+| Rules stock Android never grants (`selinux_root_rules`) | 8 rules, such as an app calling a root process or `su` writing system files | app zygote | · | · | Y 2 rules | Y 2 rules | Y 2 rules | Y 4 rules | Y 4 rules |
 | Permissive root process (`selinux_permissive_root`) | Whether a root process type is permissive | app zygote | · | · | Y magisk | Y magisk | Y ksu | Y su | Y su |
-| Label write test (`selinux_label_write`) | The root types, written to the process's own label file | app zygote | · | · | Y | Y | Y | Y | Y |
-| Policy reloaded (`selinux_policy_reloaded`) | How often the policy was loaded again after boot | app zygote | · 0 | · 0 | · 0 | Y 4 | Y 29 | Y 29 | Y 2 |
-| Hardware key attestation (`attestation`) | The chip-signed certificate: bootloader locked, boot verified | main | · | · | Y | Y | Y | Y | · |
-| Zero boot key (`boot_key_zero`) | The boot key in that certificate is all zeros | main | · | · | Y | Y | Y | Y | · |
-| Boot properties (`boot_properties`) | `ro.boot.verifiedbootstate`, `ro.boot.flash.locked`, `ro.boot.vbmeta.device_state` | main | · | · | Y | Y | Y | Y | · |
-| Network list answered (`netlink_answered`) | The kernel's network interface list (netlink `RTM_GETLINK`) | main | · refused | · refused | · refused | answered (Android 12) | Y 49 messages | Y 47 messages | Y 37 messages |
-| Root manager app (`root_manager_app`) | 8 manager apps, via `<queries>` | main | · | · | Y | Y | Y | · | · |
 | Magisk traces (`magisk_traces`) | Mount table entries and 3 Magisk files | main | · | · | Y | · | · | · | · |
-| Chip vs properties (`chip_vs_properties`) | Properties say locked, chip says unlocked | main | · | · | · | · | · | · | · |
 
-Notes:
-- Android 13+ refuses the network list to apps. Android 12 may still answer it, so the 3a's answer doesn't count. Why our KernelSU phones answer it is unverified.
-- On the Nothing 2a, the chip itself reports a locked, verified boot, and the boot properties agree. That's why the attestation checks miss it.
-- The two KernelSU + susfs phones have no manager app under a name in our list.
-- Chip vs properties needs a tool that fakes the properties but not the chip. None of our phones ran one.
+The two KernelSU + susfs phones expose only `ksu_file` and rules for the `su` type, which stock Android defines but never lets apps call or lets write system files.
 
 ## Checks we dropped from RootVodka
 
-| Check | Reads | Process | P6 | 7a-S | 6Pro | 3a | 6a | 7a-R | NP2a | Why dropped |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Firmware hint | `test-keys`, `ro.debuggable=1`, `ro.secure=0` | main | · | · | · | · | · | · | · | Never fired. Android 14+ hides 2 of the 3 values. A custom build isn't root. |
-| KernelSU `prctl` probe | Asks the kernel a question old KernelSU versions answer | main | N | N | · | · | · | N | · | Caught nothing, including KernelSU 3.3.1. |
+The first seven ran in an earlier probe version (commit `8a92de7`) on 2026-12-01, the firmware hint in the lab build on 2026-11-29, and the `prctl` probe in a test harness on 2026-11-29.
 
-## RootBeer's checks (probe, as RootBeer ships, without `<queries>`, 2026-11-29)
+| Check | Reads | P6 | 7a-S | 6Pro | 3a | 6a | 7a-R | NP2a | Why dropped |
+|---|---|---|---|---|---|---|---|---|---|
+| Hardware key attestation | The chip-signed certificate: bootloader locked, boot verified | · | · | Y | Y | Y | Y | · | Shows an unlocked bootloader, not root |
+| Zero boot key | The boot key in that certificate is all zeros | · | · | Y | Y | Y | Y | · | Same |
+| Boot properties | `ro.boot.verifiedbootstate`, `ro.boot.flash.locked`, `ro.boot.vbmeta.device_state` | · | · | Y | Y | Y | Y | · | Same |
+| Chip vs properties | Properties say locked, chip says unlocked | · | · | · | · | · | · | · | Shows a faked bootloader state, not root |
+| Root manager app | 8 manager apps, via `<queries>` | · | · | Y | Y | Y | · | · | The app can be installed without root |
+| Network list answered | The kernel's network interface list (netlink `RTM_GETLINK`), refused to apps on Android 13+ | · refused | · refused | · refused | answered (Android 12) | Y 49 messages | Y 47 messages | Y 37 messages | Why rooted phones answer is unknown, so it doesn't prove root |
+| Policy reloaded | How often the policy was loaded again after boot | · 0 | · 0 | · 0 | Y 4 | Y 29 | Y 29 | Y 2 | A phone maker could reload it too |
+| Firmware hint | `test-keys`, `ro.debuggable=1`, `ro.secure=0` | · | · | · | · | · | · | · | A custom build isn't root. Never fired; Android 14+ hides 2 of the 3 values |
+| KernelSU `prctl` probe | Asks the kernel a question old KernelSU versions answer | N | N | · | · | · | N | · | Caught nothing, including KernelSU 3.3.1 |
 
-All 11 stayed silent on all 7 phones, and so did `isRooted()`. With `<queries>` added to the app, check 1 and `isRooted()` catch Magisk, because its manager app is not hidden on that phone. Why each check misses: [`WHY_NOT_ROOTBEER.md`](WHY_NOT_ROOTBEER.md).
+On the Nothing 2a, the chip itself reports a locked, verified boot, and the boot properties agree.
+
+## RootBeer's checks (probe, as RootBeer ships, without `<queries>`, 2026-12-01)
+
+All 11 stayed silent on all 7 phones, and so did `isRooted()`. With `<queries>` added to the app (commit `8a92de7`), check 1 and `isRooted()` catch Magisk, because its manager app is not hidden on that phone. Why each check misses: [`WHY_NOT_ROOTBEER.md`](WHY_NOT_ROOTBEER.md).
 
 | Check | Reads | P6 | 7a-S | 6Pro | 3a | 6a | 7a-R | NP2a |
 |---|---|---|---|---|---|---|---|---|
@@ -78,7 +78,7 @@ All 11 stayed silent on all 7 phones, and so did `isRooted()`. With `<queries>` 
 
 ## Candidates we tested and didn't add (lab build, 2026-11-29)
 
-The lab build also ran copies of RootVodka's checks. They gave the same results as the probe.
+The lab build also ran copies of the checks above. They gave the same results as the probe.
 
 ### Hardware key attestation
 

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds the RootVodka probe APK without Gradle: aapt2 -> javac -> d8 -> zipalign -> apksigner.
+# It compiles the probe and the library sources (../rootvodka/src/main/java) together.
 # Needs: Android SDK (build-tools 36.0.0, platforms;android-36), JDK 17, zip.
 # Usage:  ANDROID_SDK_ROOT=/path/to/sdk ./build.sh        ->  build/rvprobe.apk
-#         QUERIES=0 ...  drops the manifest's <queries>, to measure RootBeer as it ships.
 # Signs with the standard Android debug key ($KEYSTORE, default ~/.android/debug.keystore)
 # and creates that key if it does not exist yet.
 set -euo pipefail
@@ -21,13 +21,9 @@ fi
 
 rm -rf "$OUT"; mkdir -p "$OUT/obj"
 MANIFEST="$SRC/AndroidManifest.xml"
-if [ "${QUERIES:-1}" = 0 ]; then
-  sed '/<queries>/,/<\/queries>/d' "$MANIFEST" > "$OUT/AndroidManifest.xml"
-  MANIFEST="$OUT/AndroidManifest.xml"
-fi
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$AJ" --manifest "$MANIFEST" \
   --min-sdk-version 26 --target-sdk-version 36
-javac -source 8 -target 8 -nowarn -Xlint:-options -classpath "$AJ" -d "$OUT/obj" $(find "$SRC/java" -name '*.java')
+javac -source 8 -target 8 -nowarn -Xlint:-options -classpath "$AJ" -d "$OUT/obj" $(find "$SRC/java" "$SRC/../rootvodka/src/main/java" -name '*.java')
 "$BT/d8" --lib "$AJ" --min-api 26 --output "$OUT" $(find "$OUT/obj" -name '*.class')
 (cd "$OUT" && zip -j -q base.apk classes.dex)
 "$BT/zipalign" -f 4 "$OUT/base.apk" "$OUT/aligned.apk"

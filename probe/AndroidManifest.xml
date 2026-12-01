@@ -2,29 +2,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.rootvodka.probe">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
-  <!-- Root manager apps the probe may look up (Android 11+ hides unlisted apps).
-       build.sh drops this block when QUERIES=0, to measure RootBeer as it ships. -->
-  <queries>
-    <package android:name="com.topjohnwu.magisk" />
-    <package android:name="io.github.huskydg.magisk" />
-    <package android:name="io.github.vvb2060.magisk" />
-    <package android:name="me.weishu.kernelsu" />
-    <package android:name="me.bmax.apatch" />
-    <package android:name="eu.chainfire.supersu" />
-    <package android:name="com.noshufou.android.su" />
-    <package android:name="com.koushikdutta.superuser" />
-  </queries>
-  <!-- zygotePreloadName + a useAppZygote service give the app its own app zygote (Android 10+),
-       where ZygoteChecks runs the SELinux checks. -->
+  <!-- No <queries>: RootBeer ships without one, so the probe measures it as apps get it.
+       The app zygote entries copy rootvodka/src/main/AndroidManifest.xml, because build.sh
+       does not merge manifests the way Gradle does. -->
   <application android:label="RVProbe" android:hasCode="true" android:allowBackup="false"
-      android:zygotePreloadName="com.rootvodka.probe.ZygoteChecks">
+      android:zygotePreloadName="com.rootvodka.ZygoteChecks">
     <activity android:name=".Probe" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
-    <service android:name=".ZygoteChecks$Host" android:isolatedProcess="true"
+    <service android:name="com.rootvodka.ZygoteChecks$Host" android:isolatedProcess="true"
         android:useAppZygote="true" android:exported="false"/>
   </application>
 </manifest>

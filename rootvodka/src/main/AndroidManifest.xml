@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The app zygote where ZygoteChecks runs the SELinux checks (Android 10+). An app has only
+         one zygotePreloadName: if yours declares its own, the build stops with a merge error. -->
+    <application android:zygotePreloadName="com.rootvodka.ZygoteChecks">
+        <service
+            android:name="com.rootvodka.ZygoteChecks$Host"
+            android:isolatedProcess="true"
+            android:useAppZygote="true"
+            android:exported="false" />
+    </application>
+</manifest>
