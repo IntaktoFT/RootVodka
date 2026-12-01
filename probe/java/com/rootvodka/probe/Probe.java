@@ -1,17 +1,31 @@
 package com.rootvodka.probe;
 
 import android.app.Activity;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.Parcel;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructPollfd;
 import android.util.Log;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileDescriptor;
 import java.io.FileReader;
 import java.io.InputStreamReader;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
@@ -22,8 +36,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// RootVodka probe v0. Runs RootVodka's root checks, then an exact copy of RootBeer's
-// (RootBeerReplica), from an ordinary app with no permissions.
+// RootVodka probe. Runs RootVodka's root checks, then an exact copy of RootBeer's
+// (RootBeerReplica), then the SELinux checks in the app's own app zygote (ZygoteChecks),
+// from an ordinary app with no permissions.
 // Logs: RV|<check>|<DETECTED|CLEAN|INCONCLUSIVE|INFO>|<detail>
 public class Probe extends Activity {
     static final String T = "RV";
@@ -47,10 +62,89 @@ public class Probe extends Activity {
         chipVsProperties(chipUnlocked, propsUnlocked);
         try { rootManagerApp(); } catch (Throwable t) { log("root_manager_app", "INCONCLUSIVE", t.toString()); }
         try { magiskTraces(); } catch (Throwable t) { log("magisk_traces", "INCONCLUSIVE", t.toString()); }
-        firmwareHint(props);
+        // Off the main thread: Android throws NetworkOnMainThreadException for socket reads there.
+        Thread nl = new Thread(new Runnable() { @Override public void run() {
+            try { netlinkAnswered(); } catch (Throwable t) { log("netlink_answered", "INCONCLUSIVE", t.toString()); }
+        } });
+        nl.start();
+        try { nl.join(5000); } catch (InterruptedException ignored) { }
         try { RootBeerReplica.run(this); } catch (Throwable t) { log("rootbeer", "INCONCLUSIVE", t.toString()); }
+        zygoteChecks();
+    }
+
+    // Binds ZygoteChecks.Host, which starts the app zygote, and logs what its checks found.
+    void zygoteChecks() {
+        if (Build.VERSION.SDK_INT < 29) { log("app_zygote", "INCONCLUSIVE", "needs Android 10"); done(); return; }
+        conn = new ServiceConnection() {
+            @Override public void onServiceConnected(ComponentName n, IBinder s) {
+                Parcel q = Parcel.obtain(), r = Parcel.obtain();
+                try {
+                    s.transact(IBinder.FIRST_CALL_TRANSACTION, q, r, 0);
+                    String res = r.readString();
+                    if (res == null) log("app_zygote", "INCONCLUSIVE", "preload did not run");
+                    else for (String line : res.split("\n")) if (!line.isEmpty()) Log.i(T, line);
+                } catch (Throwable t) { log("app_zygote", "INCONCLUSIVE", t.toString()); }
+                finally { q.recycle(); r.recycle(); }
+                done();
+            }
+            @Override public void onServiceDisconnected(ComponentName n) { }
+        };
+        if (!bindService(new Intent(this, ZygoteChecks.Host.class), conn, BIND_AUTO_CREATE)) {
+            log("app_zygote", "INCONCLUSIVE", "bindService failed"); done(); return;
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override public void run() { if (!finished) { log("app_zygote", "INCONCLUSIVE", "no answer in 10 s"); done(); } }
+        }, 10000);
+    }
+
+    ServiceConnection conn;
+    boolean finished;
+
+    void done() {
+        if (finished) return;
+        finished = true;
+        if (conn != null) try { unbindService(conn); } catch (Throwable ignored) { }
         log("done", "OK", "");
         finish();
+    }
+
+    // Android 13+ refuses every app the kernel's list of network interfaces (netlink RTM_GETLINK).
+    // Our KernelSU phones answered it anyway. Why is unverified.
+    void netlinkAnswered() throws Exception {
+        FileDescriptor fd = Os.socket(OsConstants.AF_NETLINK, OsConstants.SOCK_RAW, OsConstants.NETLINK_ROUTE);
+        int msgs = 0, error = 0;
+        try {
+            ByteBuffer q = ByteBuffer.allocate(32).order(ByteOrder.nativeOrder());
+            q.putInt(32).putShort((short) 18).putShort((short) 0x301).putInt(1).putInt(0);   // nlmsghdr: RTM_GETLINK, REQUEST|DUMP
+            try { Os.write(fd, q.array(), 0, 32); }                                           // then ifinfomsg, all zero
+            catch (ErrnoException e) { netlinkVerdict(false, "refused=" + OsConstants.errnoName(e.errno)); return; }
+            byte[] buf = new byte[16384];
+            StructPollfd p = new StructPollfd();
+            p.fd = fd;
+            p.events = (short) OsConstants.POLLIN;
+            boolean end = false;
+            for (int k = 0; k < 64 && !end && Os.poll(new StructPollfd[]{p}, 1000) > 0; k++) {
+                int n = Os.read(fd, buf, 0, buf.length);
+                if (n <= 0) break;
+                ByteBuffer m = ByteBuffer.wrap(buf, 0, n).order(ByteOrder.nativeOrder());
+                for (int off = 0; off + 16 <= n; ) {
+                    int len = m.getInt(off), type = m.getShort(off + 4) & 0xffff;
+                    if (type == 3) { end = true; break; }                                                  // NLMSG_DONE
+                    if (type == 2) { error = off + 20 <= n ? m.getInt(off + 16) : -1; end = true; break; }  // NLMSG_ERROR
+                    msgs++;
+                    if (len < 16) break;
+                    off += (len + 3) & ~3;
+                }
+            }
+        } finally { Os.close(fd); }
+        if (msgs > 0) netlinkVerdict(true, "messages=" + msgs);
+        else if (error != 0) netlinkVerdict(false, "error=" + (error < 0 ? OsConstants.errnoName(-error) : "" + error));
+        else log("netlink_answered", "INCONCLUSIVE", "no reply");
+    }
+
+    static void netlinkVerdict(boolean answered, String detail) {
+        if (Build.VERSION.SDK_INT < 33) log("netlink_answered", "INFO", detail + " (counts from Android 13)");
+        else log("netlink_answered", verdict(answered), detail);
     }
 
     // Hardware key attestation: the secure chip signs a certificate describing the boot state.
@@ -159,14 +253,6 @@ public class Probe extends Activity {
         for (String f : new String[]{"/system/bin/magisk", "/system/bin/magiskpolicy", "/sbin/.magisk"})
             if (new File(f).exists()) hits.add(f);
         log("magisk_traces", verdict(!hits.isEmpty()), join(hits, 3));
-    }
-
-    // Kept from RootBeer, relabelled: these mean a non-production build, not root.
-    // Apps cannot read ro.debuggable or ro.secure from Android 14 on.
-    static void firmwareHint(Map<String, String> p) {
-        String tags = p.get("ro.build.tags"), dbg = p.get("ro.debuggable"), sec = p.get("ro.secure");
-        boolean hint = (tags != null && tags.contains("test-keys")) || "1".equals(dbg) || "0".equals(sec);
-        log("firmware_hint", verdict(hint), "tags=" + tags + " debuggable=" + dbg + " secure=" + sec);
     }
 
     // Every non-empty system property an ordinary app can read, via getprop.

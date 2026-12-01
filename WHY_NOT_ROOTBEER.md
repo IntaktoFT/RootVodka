@@ -21,25 +21,15 @@ The first 9 checks are the ones `isRooted()` combines.
 | 1 | `detectRootManagementApps()` | 12 root apps (SuperSU, KingRoot, Magisk...) | RootBeer ships no `<queries>`, and apps targeting Android 11+ can't see other apps without one. On our Magisk phone, Android said Magisk was not installed while it was. The list has no KernelSU or APatch app. | Replaced by "root manager app" |
 | 2 | `detectPotentiallyDangerousApps()` | 27 apps that need root (Lucky Patcher, Blackmart...) | Same wall as #1. | Drop |
 | 3 | `checkForSuBinary()` | An `su` file in 15 fixed folders plus the app's `PATH` | No root tool we tested leaves `su` where an app can see it. | Drop |
-| 4 | `checkForDangerousProps()` | `ro.debuggable=1` or `ro.secure=0` | These describe how the firmware was built, not whether it was rooted. Rooted phones keep `0` and `1`. On our Android 16 and 17 Pixels, apps can't read them at all, and RootBeer counts "can't read" as "not rooted". | Firmware hint |
+| 4 | `checkForDangerousProps()` | `ro.debuggable=1` or `ro.secure=0` | These describe how the firmware was built, not whether it was rooted. Rooted phones keep `0` and `1`. On our Android 16 and 17 Pixels, apps can't read them at all, and RootBeer counts "can't read" as "not rooted". | Drop |
 | 5 | `checkForRWPaths()` | `/system` and similar folders mounted read-write | Systemless root never makes `/system` writable. | Drop |
-| 6 | `detectTestKeys()` | Firmware signed with Android's public test keys | Rooting doesn't re-sign the firmware. Test keys mean a custom ROM or a developer build. | Firmware hint |
+| 6 | `detectTestKeys()` | Firmware signed with Android's public test keys | Rooting doesn't re-sign the firmware. Test keys mean a custom ROM or a developer build. | Drop |
 | 7 | `checkSuExists()` | Output of `which su` | Same missing file as #3. | Drop |
 | 8 | `checkForRootNative()` | The #3 search, written in C | C avoids Java hooks, but there is still no file to find. | Drop |
 | 9 | `checkForMagiskBinary()` | A `magisk` file in the same folders | Same as #3, on the Magisk phone too. | Drop |
 | 10 | `checkForBusyBoxBinary()` | A `busybox` file | Not in `isRooted()`: RootBeer itself dropped it, because phone makers ship busybox on stock phones. | Drop |
 | 11 | `detectRootCloakingApps()` | 9 root-hiding apps (RootCloak, Xposed Installer...) | Same wall as #1. Today's hiding (DenyList, Shamiko, susfs) has no app to look up. | Drop |
 
-A *firmware hint* means the phone is not running a normal production build: an engineering build, a custom ROM, or some emulator images. RootVodka reports it under that name, never as root.
+## Phones
 
-## Phones (2026-11-29)
-
-| Phone | Android | Root |
-|---|---|---|
-| Pixel 6 | 16 | stock |
-| Pixel 7a | 17 | stock |
-| Pixel 6 Pro | 16 | Magisk 30.7 |
-| Pixel 3a | 12 | APatch |
-| Pixel 6a | 17 | KernelSU 3.3.1 |
-| Pixel 7a | 16 | KernelSU + susfs + TEESimulator |
-| Nothing Phone (2a) | 16 | KernelSU + susfs + TEESimulator |
+The phones, and every result on each, are in [`RESULTS.md`](RESULTS.md#phones).

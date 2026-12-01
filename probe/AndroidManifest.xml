@@ -14,12 +14,17 @@
     <package android:name="com.noshufou.android.su" />
     <package android:name="com.koushikdutta.superuser" />
   </queries>
-  <application android:label="RVProbe" android:hasCode="true" android:allowBackup="false">
+  <!-- zygotePreloadName + a useAppZygote service give the app its own app zygote (Android 10+),
+       where ZygoteChecks runs the SELinux checks. -->
+  <application android:label="RVProbe" android:hasCode="true" android:allowBackup="false"
+      android:zygotePreloadName="com.rootvodka.probe.ZygoteChecks">
     <activity android:name=".Probe" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
+    <service android:name=".ZygoteChecks$Host" android:isolatedProcess="true"
+        android:useAppZygote="true" android:exported="false"/>
   </application>
 </manifest>
