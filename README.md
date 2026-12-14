@@ -35,7 +35,7 @@ RootVodka.check(context, result -> {
 
 ## What RootVodka checks
 
-Every check runs inside an ordinary app with no permissions. ✅ means it caught root. None of them fired on our two stock phones, or on Google's Android 13, 14 and 15 userdebug emulator images (the build type custom ROMs often use).
+Every check runs inside an ordinary app with no permissions. ✅ means it caught root. None of them fired on 9 stock phones from Google, Samsung, Xiaomi, Motorola, realme and Sony, running Android 10 to 17 ([`RESULTS.md`](RESULTS.md)), or on Google's Android 13, 14 and 15 userdebug emulator images (the build type custom ROMs often use).
 
 | Check | What it reads | Magisk | APatch | KernelSU | KernelSU + susfs (Pixel 7a) | KernelSU + susfs (Nothing 2a) |
 |---|---|---|---|---|---|---|
@@ -53,8 +53,8 @@ Every check runs inside an ordinary app with no permissions. ✅ means it caught
 
 - **Magisk hiding.** Magisk's DenyList and Shamiko were not set up for the test app. Other hiding tools did not help: on the Nothing 2a, with susfs, ReZygisk, Vector, TEESimulator-RS and Play Integrity Fix all on, RootVodka still answered ROOTED.
 - **Root tools that rename their SELinux types.** Every SELinux check looks for names root tools use today (`magisk`, `ksu`, `su`...). A tool that picked new names would get past them.
-- **Other brands.** Our stock phones are two Pixels. They aren't proven free of false alarms until stock Samsung, Xiaomi and other phones pass.
-- **Rooted phones on Android 10 and 11.** Our phones run Android 12 to 17. On Google's Android 10 and 11 emulators, nothing rooted, all 5 checks ran and answered `CLEAN`. On an Android 8 emulator, the SELinux checks answered `UNKNOWN`, as designed.
+- **Rooted phones from other brands.** Our rooted phones are four Pixels and one Nothing 2a. Rooted Samsung, Xiaomi and other phones are untested.
+- **Rooted phones on Android 10 and 11.** Our rooted phones run Android 12 to 17. On a stock Galaxy S9 with Android 10, and on Google's Android 10 and 11 emulators, all 5 checks ran and answered `CLEAN`. On an Android 8 emulator, the SELinux checks answered `UNKNOWN`, as designed.
 
 ## Checks we didn't add
 

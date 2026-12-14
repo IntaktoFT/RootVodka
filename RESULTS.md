@@ -40,7 +40,11 @@ We tested 88 root checks on 7 phones, 2 stock and 5 rooted, from an ordinary app
 
 The two KernelSU + susfs phones expose only `ksu_file` and 3 rules for the `su` type that no Android build grants: `su` writing system files, `su` holding `sys_admin`, and `su` loading a new policy.
 
-On 2026-12-13 we removed two `su` questions that Android's own userdebug builds answer "yes" (next table). The 7a-R and NP2a cells above come from the 2026-12-01 logs minus those two questions. Those phones were not rerun. After the change, all 5 checks stayed silent on Google's Android 13, 14 and 15 userdebug emulator images, and the 3a stayed caught by all 4 SELinux checks.
+On 2026-12-13 we removed two `su` questions that Android's own userdebug builds answer "yes" (next table). We reran the NP2a after the change, and it matched the cells above. The 7a-R was not rerun: its cells are the 2026-12-01 logs minus those two questions. After the change, all 5 checks stayed silent on Google's Android 13, 14 and 15 userdebug emulator images, and the 3a stayed caught by all 4 SELinux checks.
+
+## Stock phones of other brands (library 0.1.1, Firebase Test Lab, 2026-12-14)
+
+All 5 checks answered CLEAN, none answered UNKNOWN, and the app never crashed on: Galaxy S25 Ultra (Android 16), Xiaomi 14 (15), motorola edge 40 (14), realme C53 (15), Galaxy S9 (10), Sony SO-41A (12) and Pixel 11 (17). The lab phones are stock, so these runs test false alarms only.
 
 ## Checks we dropped from RootVodka
 
