@@ -54,7 +54,7 @@ Every check runs inside an ordinary app with no permissions. ✅ means it caught
 - **Magisk hiding.** Magisk's DenyList and Shamiko were not set up for the test app. Other hiding tools did not help: on the Nothing 2a, with susfs, ReZygisk, Vector, TEESimulator-RS and Play Integrity Fix all on, RootVodka still answered ROOTED.
 - **Root tools that rename their SELinux types.** Every SELinux check looks for names root tools use today (`magisk`, `ksu`, `su`...). A tool that picked new names would get past them.
 - **Other brands.** Our stock phones are two Pixels. They aren't proven free of false alarms until stock Samsung, Xiaomi and other phones pass.
-- **Android 10 and 11.** Our phones run Android 12 to 17. On an Android 8 emulator, the SELinux checks answered `UNKNOWN`, as designed.
+- **Rooted phones on Android 10 and 11.** Our phones run Android 12 to 17. On Google's Android 10 and 11 emulators, nothing rooted, all 5 checks ran and answered `CLEAN`. On an Android 8 emulator, the SELinux checks answered `UNKNOWN`, as designed.
 
 ## Checks we didn't add
 
