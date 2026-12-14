@@ -28,7 +28,7 @@ publishing {
         register<MavenPublication>("release") {
             groupId = "com.github.IntaktoFT"
             artifactId = "RootVodka"
-            version = providers.gradleProperty("version").getOrElse("0.1.0")
+            version = providers.gradleProperty("version").getOrElse("0.1.1")
             afterEvaluate { from(components["release"]) }
         }
     }

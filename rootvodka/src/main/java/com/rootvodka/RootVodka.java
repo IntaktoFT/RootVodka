@@ -93,7 +93,7 @@ public final class RootVodka {
         final Handler main = new Handler(Looper.getMainLooper());
         final List<Check> checks = new ArrayList<Check>();
         int pending = 2;
-        boolean bound, delivered;
+        boolean bound, connected, delivered;
 
         Run(Context context, Callback callback) {
             this.context = context;
@@ -113,10 +113,11 @@ public final class RootVodka {
         void bindZygote() {
             if (Build.VERSION.SDK_INT < 29) { add(unknown("needs Android 10")); return; }
             try {
-                synchronized (this) {
-                    bound = context.bindService(new Intent(context, ZygoteChecks.Host.class), this, Context.BIND_AUTO_CREATE);
-                }
-                if (!bound) {
+                // Not under the lock: bindService is a call into the system. Nothing can deliver
+                // meanwhile: the zygote answer and the timeout both run on this (main) thread.
+                boolean b = context.bindService(new Intent(context, ZygoteChecks.Host.class), this, Context.BIND_AUTO_CREATE);
+                synchronized (this) { bound = b; }
+                if (!b) {
                     try { context.unbindService(this); } catch (Throwable ignored) { }   // Android asks for this even on failure
                     add(unknown("bindService failed"));
                 }
@@ -124,6 +125,10 @@ public final class RootVodka {
         }
 
         @Override public void onServiceConnected(ComponentName name, IBinder service) {
+            synchronized (this) {   // Android calls this again if it restarts the helper process
+                if (connected || delivered) return;
+                connected = true;
+            }
             Parcel q = Parcel.obtain(), r = Parcel.obtain();
             List<Check> got = new ArrayList<Check>();
             try {

@@ -15,7 +15,7 @@ RootVodka reports root only when what it found can exist only on a rooted phone.
 dependencyResolutionManagement { repositories { maven("https://jitpack.io") } }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.IntaktoFT:RootVodka:0.1.0") }
+dependencies { implementation("com.github.IntaktoFT:RootVodka:0.1.1") }
 ```
 
 ```java
@@ -29,20 +29,20 @@ RootVodka.check(context, result -> {
 
 - The answer arrives once, on the main thread, within 10 seconds (150 to 400 ms on our phones). RootVodka never throws and never closes your app.
 - `ROOTED` means a check found root. `CLEAN` means every check ran and found nothing. `UNKNOWN` means a check couldn't run: before Android 10, for example.
-- **Your `Application.onCreate` also runs in RootVodka's helper process.** On Android 10+, each check starts a short-lived isolated process, and Android creates your Application there too. `check()` does nothing in that process, but your other setup code runs. To skip it there: `if (Build.VERSION.SDK_INT >= 28 && Process.isIsolated()) return;`
+- **Your `Application.onCreate` also runs in RootVodka's helper process.** On Android 10+, each check starts a short-lived isolated process, and Android creates your Application there too. `check()` does nothing in that process, but your other setup code runs, with no access to your app's files and no ContentProviders (the way Firebase and WorkManager usually start). If it throws there, every check answers `UNKNOWN` after 10 seconds, and each call logs a crash. To skip it there: `if (Build.VERSION.SDK_INT >= 28 && Process.isIsolated()) return;`
 - **If your app declares its own `android:zygotePreloadName`**, the build stops with a manifest merge error. Keep yours with `tools:replace="android:zygotePreloadName"`, and call `new com.rootvodka.ZygoteChecks().doPreload(appInfo)` from your own `doPreload`. Without that call, the SELinux checks answer `UNKNOWN`.
 - R8 and ProGuard rules ship with the library. It has no dependencies, and needs Android 5.0 (API 21) or later.
 
 ## What RootVodka checks
 
-Every check runs inside an ordinary app with no permissions. ✅ means it caught root. None of them fired on our two stock phones.
+Every check runs inside an ordinary app with no permissions. ✅ means it caught root. None of them fired on our two stock phones, or on Google's Android 13, 14 and 15 userdebug emulator images (the build type custom ROMs often use).
 
 | Check | What it reads | Magisk | APatch | KernelSU | KernelSU + susfs (Pixel 7a) | KernelSU + susfs (Nothing 2a) |
 |---|---|---|---|---|---|---|
 | Root types in SELinux | Whether the phone's security policy knows a type only root tools add (`magisk`, `ksu`, `apatch`...) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Label write test | The root types again, written to a thread's own label file: the kernel answers known and unknown types with different errors | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Rules stock Android never grants | Whether the policy lets an app call a root process, or lets a root process write system files | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Permissive root process | Whether the root tool's process type is *permissive*: SELinux logs what it does but never blocks it | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Permissive root process | Whether the root tool's process type is *permissive*: SELinux logs what it does but never blocks it | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Magisk traces | Magisk, APatch and KernelSU entries in the app's mount table, plus 3 Magisk files | ✅ | ❌ | ❌ | ❌ | ❌ |
 
 **Why the SELinux checks prove root:** SELinux is the kernel's rulebook of which process may touch what. Magisk, APatch and KernelSU can't work without adding their own types and rules to it. Stock Android never contains them, and hiding files, mounts or properties doesn't remove them.
@@ -51,8 +51,8 @@ Every check runs inside an ordinary app with no permissions. ✅ means it caught
 
 ## What we haven't tested yet
 
-- **Hiding tools.** On three rooted phones, most hiding modules were turned off during our tests: TEESimulator, Zygisk, Shamiko, Play Integrity Fix. The checks have not faced them yet.
-- **Magisk hiding.** Magisk's DenyList and Shamiko were not set up for the test app.
+- **Magisk hiding.** Magisk's DenyList and Shamiko were not set up for the test app. Other hiding tools did not help: on the Nothing 2a, with susfs, ReZygisk, Vector, TEESimulator-RS and Play Integrity Fix all on, RootVodka still answered ROOTED.
+- **Root tools that rename their SELinux types.** Every SELinux check looks for names root tools use today (`magisk`, `ksu`, `su`...). A tool that picked new names would get past them.
 - **Other brands.** Our stock phones are two Pixels. They aren't proven free of false alarms until stock Samsung, Xiaomi and other phones pass.
 - **Android 10 and 11.** Our phones run Android 12 to 17. On an Android 8 emulator, the SELinux checks answered `UNKNOWN`, as designed.
 
@@ -63,6 +63,7 @@ Every check runs inside an ordinary app with no permissions. ✅ means it caught
 | RootBeer's 11 checks | None of them found anything on any rooted phone. Details in [`WHY_NOT_ROOTBEER.md`](WHY_NOT_ROOTBEER.md). |
 | Hardware key attestation, zero boot key, boot properties, chip vs properties | They show an unlocked bootloader, not root. A developer or custom-ROM user unlocks without rooting. |
 | Root manager app | The Magisk or KernelSU app can be installed on a phone that isn't rooted. |
+| An app may call `su`, or `su` is permissive | Android's own userdebug builds allow both, for `adb root`. Both fired on Google's userdebug emulator image with nothing rooted. |
 | Network list answered | Android 13+ refuses this list to apps, yet our KernelSU phones answered. We don't know why, so a positive doesn't prove root. |
 | Policy reloaded | KernelSU and APatch load the rulebook again after boot, but a phone maker could too. |
 | Firmware hint (`test-keys`, `ro.debuggable=1`, `ro.secure=0`) | A custom build isn't root. It never fired, and Android 14+ hides 2 of the 3 values from apps. |

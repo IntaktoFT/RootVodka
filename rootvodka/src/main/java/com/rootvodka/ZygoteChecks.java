@@ -35,17 +35,17 @@ public class ZygoteChecks implements ZygotePreload {
         "u:r:zygisk:s0", "u:object_r:magisk_file:s0", "u:object_r:magisk_log_file:s0", "u:object_r:ksu_file:s0",
         "u:object_r:apatch_file:s0", "u:object_r:lsposed_file:s0", "u:object_r:xposed_data:s0"};
     // Rules stock Android never grants, which root tools add: {source, target, class, permission}.
+    // Not "app may call su" and not "su is permissive": userdebug builds (adb root) grant both.
     static final String[][] ROOT_RULES = {
         {APP, "u:r:magisk:s0", "binder", "call"},
         {APP, "u:r:ksu:s0", "binder", "call"},
-        {APP, "u:r:su:s0", "binder", "call"},
         {"u:r:magisk:s0", "u:object_r:system_file:s0", "file", "write"},
         {"u:r:ksu:s0", "u:object_r:system_file:s0", "file", "write"},
         {"u:r:su:s0", "u:object_r:system_file:s0", "file", "write"},
         {"u:r:su:s0", "u:r:su:s0", "capability", "sys_admin"},
         {"u:r:su:s0", "u:object_r:kernel:s0", "security", "load_policy"},
     };
-    static final String[] ROOT_DOMAINS = {"magisk", "ksu", "apatch", "su"};
+    static final String[] ROOT_DOMAINS = {"magisk", "ksu", "apatch"};
 
     @Override public void doPreload(ApplicationInfo appInfo) {
         StringBuilder out = new StringBuilder();

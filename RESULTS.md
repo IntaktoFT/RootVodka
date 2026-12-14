@@ -34,15 +34,17 @@ We tested 88 root checks on 7 phones, 2 stock and 5 rooted, from an ordinary app
 |---|---|---|---|---|---|---|---|---|---|
 | Root types in SELinux (`selinux_root_types`) | Whether the policy knows 11 types only root tools add | app zygote | · | · | Y magisk, magisk_file, magisk_log_file | Y magisk, magisk_file | Y ksu, ksu_file, xposed_data | Y ksu_file | Y ksu_file |
 | Label write test (`selinux_label_write`) | The same types, written to a thread's own label file | app zygote | · | · | Y | Y | Y | Y | Y |
-| Rules stock Android never grants (`selinux_root_rules`) | 8 rules, such as an app calling a root process or `su` writing system files | app zygote | · | · | Y 2 rules | Y 2 rules | Y 2 rules | Y 4 rules | Y 4 rules |
-| Permissive root process (`selinux_permissive_root`) | Whether a root process type is permissive | app zygote | · | · | Y magisk | Y magisk | Y ksu | Y su | Y su |
+| Rules stock Android never grants (`selinux_root_rules`) | 7 rules, such as an app calling a root process or `su` writing system files | app zygote | · | · | Y 2 rules | Y 2 rules | Y 2 rules | Y 3 rules | Y 3 rules |
+| Permissive root process (`selinux_permissive_root`) | Whether the `magisk`, `ksu` or `apatch` process type is permissive | app zygote | · | · | Y magisk | Y magisk | Y ksu | · | · |
 | Magisk traces (`magisk_traces`) | Mount table entries and 3 Magisk files | main | · | · | Y | · | · | · | · |
 
-The two KernelSU + susfs phones expose only `ksu_file` and rules for the `su` type, which stock Android defines but never lets apps call or lets write system files.
+The two KernelSU + susfs phones expose only `ksu_file` and 3 rules for the `su` type that no Android build grants: `su` writing system files, `su` holding `sys_admin`, and `su` loading a new policy.
+
+On 2026-12-13 we removed two `su` questions that Android's own userdebug builds answer "yes" (next table). The 7a-R and NP2a cells above come from the 2026-12-01 logs minus those two questions. Those phones were not rerun. After the change, all 5 checks stayed silent on Google's Android 13, 14 and 15 userdebug emulator images, and the 3a stayed caught by all 4 SELinux checks.
 
 ## Checks we dropped from RootVodka
 
-The first seven ran in an earlier probe version (commit `8a92de7`) on 2026-12-01, the firmware hint in the lab build on 2026-11-29, and the `prctl` probe in a test harness on 2026-11-29.
+The first seven ran in an earlier probe version (commit `8a92de7`) on 2026-12-01, the firmware hint in the lab build on 2026-11-29, the `prctl` probe in a test harness on 2026-11-29, and the two `su` rows in the library 0.1.0 on 2026-12-01 and on emulators on 2026-12-13.
 
 | Check | Reads | P6 | 7a-S | 6Pro | 3a | 6a | 7a-R | NP2a | Why dropped |
 |---|---|---|---|---|---|---|---|---|---|
@@ -55,6 +57,8 @@ The first seven ran in an earlier probe version (commit `8a92de7`) on 2026-12-01
 | Policy reloaded | How often the policy was loaded again after boot | · 0 | · 0 | · 0 | Y 4 | Y 29 | Y 29 | Y 2 | A phone maker could reload it too |
 | Firmware hint | `test-keys`, `ro.debuggable=1`, `ro.secure=0` | · | · | · | · | · | · | · | A custom build isn't root. Never fired; Android 14+ hides 2 of the 3 values |
 | KernelSU `prctl` probe | Asks the kernel a question old KernelSU versions answer | N | N | · | · | · | N | · | Caught nothing, including KernelSU 3.3.1 |
+| App may call `su` | SELinux rule: `untrusted_app` may make binder calls to `su` | · | · | · | · | · | Y | Y | Android's userdebug builds (used for `adb root`) grant it. It fired on Google's Android 14 userdebug emulator image, with nothing rooted |
+| `su` is permissive | The `su` process type is permissive | · | · | · | · | · | Y | Y | Same: it fired on the same image |
 
 On the Nothing 2a, the chip itself reports a locked, verified boot, and the boot properties agree.
 
